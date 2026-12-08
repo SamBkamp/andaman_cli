@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <dbus/dbus.h>
 #include <string.h>
+#include <stdint.h>
 
 //DBusMessage *dbus_message_new_method_call(
 //    const char *bus_name,
@@ -9,6 +10,12 @@
 //    const char *interface,
 //    const char *method
 //);
+
+
+typedef struct{
+  char* uuid;
+  char* name;
+}device;
 
 void start_discovery(DBusConnection *connection){
   DBusError error;
@@ -43,11 +50,12 @@ void start_discovery(DBusConnection *connection){
 }
 
 //efficiency? no. A fish in sea
-void parse_discover_xml(char *data){
+void parse_discover_xml(char *data, device *devices){
   char* location = (data+5); //+5 because the start of the xml has a random "node" in it
   char* end;
   long closing_xml_len = sizeof("/></node>");
   int dev_name_size = 21;
+  uint8_t i = 0;
 
   //strips the preamble with all the other introspection data
   //delivers only the section with <node> and its data
@@ -57,12 +65,13 @@ void parse_discover_xml(char *data){
   }
   end = location+strlen(location);
   printf("%s\n", location);
-
   //extracts the UUIDs by finding opening quotes (")
-  while(end - location > closing_xml_len){
+  while(end - location > closing_xml_len && i < 10){
     for(; *location != '"' && *location != 0; location++){}
-    fwrite(++location, sizeof(char), dev_name_size, stdout);
-    fputc('\n', stdout);
+    devices[i].uuid = malloc((dev_name_size+1)*sizeof(char));
+    strncpy(devices[i].uuid, ++location, dev_name_size);
+    devices[i].uuid[dev_name_size] = 0;
+    printf("%s\n", devices[i].uuid);
     location+=(dev_name_size+1);
   }
 
@@ -72,6 +81,8 @@ void parse_discover_xml(char *data){
 int main(void){
   DBusConnection *connection = NULL;
   DBusError error;
+  device *devices = malloc(sizeof(device)*10);
+
 
   dbus_error_init(&error);
   connection = dbus_bus_get(DBUS_BUS_SYSTEM, &error);
@@ -117,7 +128,7 @@ int main(void){
       dbus_error_free(&error);
       return 1;
     }
-    parse_discover_xml(data);
+    parse_discover_xml(data, devices);
   }
   dbus_message_unref(reply);
 
