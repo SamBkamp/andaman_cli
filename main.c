@@ -64,16 +64,18 @@ void parse_discover_xml(char *data, device *devices){
     location++;
   }
   end = location+strlen(location);
-  printf("%s\n", location);
+  //printf("%s\n", location);
   //extracts the UUIDs by finding opening quotes (")
   while(end - location > closing_xml_len && i < 10){
     for(; *location != '"' && *location != 0; location++){}
     devices[i].uuid = malloc((dev_name_size+1)*sizeof(char));
     strncpy(devices[i].uuid, ++location, dev_name_size);
     devices[i].uuid[dev_name_size] = 0;
-    printf("%s\n", devices[i].uuid);
     location+=(dev_name_size+1);
+    i++;
   }
+
+  devices[i].uuid = 0;
 
 }
 
@@ -89,8 +91,6 @@ int main(void){
   if(dbus_error_is_set(&error)) {
     fprintf(stderr, "DBUS ERROR: %s\n", error.message);
   }
-
-  puts("This is my unique name");
   puts(dbus_bus_get_unique_name(connection));
 
 
@@ -121,7 +121,6 @@ int main(void){
            dbus_message_get_error_name(reply));
   }
   else if (type == DBUS_MESSAGE_TYPE_METHOD_RETURN) {
-    printf("Successful method response\n");
     char *data;
     if (!dbus_message_get_args(reply, &error, DBUS_TYPE_STRING, &data, DBUS_TYPE_INVALID)) {
       fprintf(stderr, "D-Bus error: %s: %s\n",error.name, error.message);
@@ -131,6 +130,10 @@ int main(void){
     parse_discover_xml(data, devices);
   }
   dbus_message_unref(reply);
+
+  for(uint8_t i = 0; devices[i].uuid != NULL; i++){
+    printf("%s\n", devices[i].uuid);
+  }
 
   return 0;
 }
