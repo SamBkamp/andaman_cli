@@ -42,13 +42,30 @@ void start_discovery(DBusConnection *connection){
 
 }
 
+//efficiency? no. A fish in sea
 void parse_discover_xml(char *data){
-  char *location = (data+5);
+  char* location = (data+5); //+5 because the start of the xml has a random "node" in it
+  char* end;
+  long closing_xml_len = sizeof("/></node>");
+  int dev_name_size = 21;
+
+  //strips the preamble with all the other introspection data
+  //delivers only the section with <node> and its data
   while(*location != 0){
     if(strncmp(location, "<node ", strlen("<node ")) == 0) break;
     location++;
   }
+  end = location+strlen(location);
   printf("%s\n", location);
+
+  //extracts the UUIDs by finding opening quotes (")
+  while(end - location > closing_xml_len){
+    for(; *location != '"' && *location != 0; location++){}
+    fwrite(++location, sizeof(char), dev_name_size, stdout);
+    fputc('\n', stdout);
+    location+=(dev_name_size+1);
+  }
+
 }
 
 
