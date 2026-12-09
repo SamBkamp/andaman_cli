@@ -12,7 +12,7 @@
 
 
 int call_method(dbus_data_t* data, method_call_data_t* call_data){
-
+  char **arguments = call_data->arguments; //local copy to prevent memory weirdness
   data->msg = dbus_message_new_method_call(call_data->bus_name,
                                      call_data->path,
                                      call_data->interface,
@@ -23,16 +23,16 @@ int call_method(dbus_data_t* data, method_call_data_t* call_data){
     return 1;
   }
 
-  while(*call_data->arguments != NULL){
+  while(*arguments != NULL){
     dbus_message_append_args(data->msg,
-                             DBUS_TYPE_STRING, call_data->arguments,
+                             DBUS_TYPE_STRING, arguments,
                              DBUS_TYPE_INVALID);
-    call_data->arguments++;
+    arguments++;
   }
 
   data->reply = dbus_connection_send_with_reply_and_block(data->connection,
                                                     data->msg,
-                                                    10000,
+                                                    10,
                                                     &data->error);
 
   if (dbus_error_is_set(&data->error)) {
