@@ -11,34 +11,21 @@ typedef struct{
   char* name;
 }device;
 
-void start_discovery(DBusConnection *connection){
-  DBusError error;
-  DBusMessage *msg = dbus_message_new_method_call("org.bluez",
-                                                  "/org/bluez/hci0",
-                                                  "org.bluez.Adapter1",
-                                                  "StartDiscovery");
-  if (!msg) {
-    fprintf(stderr, "Failed to construct D-Bus message\n");
-    return;
-  }
+void start_discovery(dbus_data_t *data){
+  char *arguments[2];
+  method_call_data_t call_data = {
+    .bus_name = "org.bluez",
+    .path = "/org/bluez/hci0",
+    .interface = "org.bluez.Adapter1",
+    .method = "StartDiscovery",
+    .arguments = arguments
+  };
+  arguments[0] = NULL;
 
-  DBusMessage *reply = dbus_connection_send_with_reply_and_block(connection,
-                                                                 msg,
-                                                                 10000,
-                                                                 &error);
+  call_method(data, &call_data);
 
-  dbus_message_unref(msg);
-
-  if (dbus_error_is_set(&error)) {
-    fprintf(stderr, "D-Bus error: %s: %s\n",
-            error.name, error.message);
-    dbus_error_free(&error);
-    return;
-  }
-
-  if (reply)
-    dbus_message_unref(reply);
-
+  dbus_message_unref(data->msg);
+  dbus_message_unref(data->reply);
   printf("Discovery started!\n");
 
 }
@@ -113,10 +100,17 @@ void traverse_getall(DBusMessage *reply){
 
 int main(void){
   device *devices = malloc(sizeof(device)*10);
-  DBusMessage *msg;
-  DBusMessage *reply;
   dbus_data_t data;
   char *arguments[2];
+  int type;
+  method_call_data_t call_data = {
+    .bus_name = "org.bluez",
+    .path = "/org/bluez/hci0",
+    .interface = "org.freedesktop.DBus.Introspectable",
+    .method = "Introspect",
+    .arguments = arguments
+  };
+
 
   arguments[0] = NULL;
   data.connection = NULL;
@@ -128,34 +122,29 @@ int main(void){
   }
   puts(dbus_bus_get_unique_name(data.connection));
 
-  method_call_data_t call_data = {
-    .bus_name = "org.bluez",
-    .path = "/org/bluez/hci0",
-    .interface = "org.freedesktop.DBus.Introspectable",
-    .method = "Introspect",
-    .arguments = arguments
-  };
 
   if(call_method(&data, &call_data) != 0){
     fprintf(stderr, "couldn't call method\n");
     return 1;
   }
 
-  int type = dbus_message_get_type(data.reply);
+  type = dbus_message_get_type(data.reply);
 
   if (type == DBUS_MESSAGE_TYPE_ERROR) {
     printf("D-Bus error: %s\n",
            dbus_message_get_error_name(data.reply));
+    return 1;
   }
-  else if (type == DBUS_MESSAGE_TYPE_METHOD_RETURN) {
-    char *ret_data;
-    if (!dbus_message_get_args(data.reply, &data.error, DBUS_TYPE_STRING, &ret_data, DBUS_TYPE_INVALID)) {
-      fprintf(stderr, "D-Bus error: %s: %s\n",data.error.name, data.error.message);
-      dbus_error_free(&data.error);
-      return 1;
-    }
-    parse_discover_xml(ret_data, devices);
+
+  char *ret_data;
+  if (!dbus_message_get_args(data.reply, &data.error,
+                             DBUS_TYPE_STRING, &ret_data, DBUS_TYPE_INVALID)) {
+    fprintf(stderr, "D-Bus error: %s: %s\n",data.error.name, data.error.message);
+    dbus_error_free(&data.error);
+    return 1;
   }
+
+  parse_discover_xml(ret_data, devices);
   dbus_message_unref(data.reply);
 
   for(uint8_t i = 0; devices[i].uuid != NULL; i++){
