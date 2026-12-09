@@ -10,7 +10,15 @@ typedef struct{
   DBusError error;  
 }dbus_data_t;
 
+typedef struct{
+  char* bus_name;
+  char* path;
+  char* interface;
+  char* method;
+  char** arguments;
+}method_call_data_t;
 
-int call_method(dbus_data_t *data);
+
+int call_method(dbus_data_t* data, method_call_data_t* call_data);
 
 #endif

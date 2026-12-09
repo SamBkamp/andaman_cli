@@ -116,7 +116,9 @@ int main(void){
   DBusMessage *msg;
   DBusMessage *reply;
   dbus_data_t data;
+  char *arguments[2];
 
+  arguments[0] = NULL;
   data.connection = NULL;
 
   dbus_error_init(&data.error);
@@ -126,11 +128,18 @@ int main(void){
   }
   puts(dbus_bus_get_unique_name(data.connection));
 
+  method_call_data_t call_data = {
+    .bus_name = "org.bluez",
+    .path = "/org/bluez/hci0",
+    .interface = "org.freedesktop.DBus.Introspectable",
+    .method = "Introspect",
+    .arguments = arguments
+  };
 
-  if(call_method(&data) != 0){
+  if(call_method(&data, &call_data) != 0){
     fprintf(stderr, "couldn't call method\n");
     return 1;
-  } 
+  }
 
   int type = dbus_message_get_type(data.reply);
 
@@ -155,33 +164,25 @@ int main(void){
 
 
   char help[100];
-  const char *interface = "org.bluez.Device1";
+  char *interface = "org.bluez.Device1";
   sprintf(help, "/org/bluez/hci0/%s", devices[1].uuid);
 
   printf("path is: %s\n", help);
 
-  msg = dbus_message_new_method_call("org.bluez",
-                                     help,
-                                     "org.freedesktop.DBus.Properties",
-                                     "GetAll");
-  dbus_message_append_args(msg,
-                           DBUS_TYPE_STRING, &interface,
-                           DBUS_TYPE_INVALID);
+  call_data.path = help;
+  call_data.interface = "org.freedesktop.DBus.Properties";
+  call_data.method = "GetAll";
+  call_data.arguments[0] = interface;
+  call_data.arguments[1] = NULL;
 
-  reply = dbus_connection_send_with_reply_and_block(data.connection,
-                                                    msg,
-                                                    10000,
-                                                    &data.error);
-
-  if (dbus_error_is_set(&data.error)) {
-    fprintf(stderr, "D-Bus error: %s: %s\n",
-            data.error.name, data.error.message);
-    dbus_error_free(&data.error);
+  if(call_method(&data, &call_data) != 0){
+    fprintf(stderr, "couldn't call method\n");
     return 1;
   }
-  traverse_getall(reply);
 
-  dbus_message_unref(reply);
+  traverse_getall(data.reply);
+
+  dbus_message_unref(data.reply);
 
   return 0;
 }
