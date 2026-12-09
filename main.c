@@ -3,13 +3,7 @@
 #include <dbus/dbus.h>
 #include <string.h>
 #include <stdint.h>
-
-//DBusMessage *dbus_message_new_method_call(
-//    const char *bus_name,
-//    const char *path,
-//    const char *interface,
-//    const char *method
-//);
+#include "dbus_handler.h"
 
 
 typedef struct{
@@ -80,60 +74,114 @@ void parse_discover_xml(char *data, device *devices){
 }
 
 
+//recursive hell!!
+void traverse_getall(DBusMessage *reply){
+  DBusMessageIter array; //the whole return array
+  DBusMessageIter entry; //dict_entry
+  DBusMessageIter fields; //contains string (key), then variant (value) in a list
+  DBusMessageIter value; //finally, the actual value
+
+  if (dbus_message_iter_init(reply, &array)) {
+    printf("return type: %c\n", dbus_message_iter_get_arg_type(&array));
+    dbus_message_iter_recurse(&array, &entry); //recurse into the dict_entry
+    while (dbus_message_iter_get_arg_type(&entry) != DBUS_TYPE_INVALID) {
+      dbus_message_iter_recurse(&entry, &fields); //recurse into fields (contains key and variant)
+
+      //first element of fields is a string (key)
+      char *key;
+      dbus_message_iter_get_basic(&fields, &key);
+      printf("key: %s - ", key);
+
+      //second element of fields is a variant (value)
+      dbus_message_iter_next(&fields);
+      dbus_message_iter_recurse(&fields, &value);
+      int type = dbus_message_iter_get_arg_type(&value);
+      switch(type){
+      case DBUS_TYPE_STRING:
+        dbus_message_iter_get_basic(&value, &key);
+        printf("%s\n", key);
+        break;
+      default:
+        printf("\n");
+        break;
+      }
+      dbus_message_iter_next(&entry);
+    }
+  }
+}
+
+
 int main(void){
-  DBusConnection *connection = NULL;
-  DBusError error;
   device *devices = malloc(sizeof(device)*10);
+  DBusMessage *msg;
+  DBusMessage *reply;
+  dbus_data_t data;
 
+  data.connection = NULL;
 
-  dbus_error_init(&error);
-  connection = dbus_bus_get(DBUS_BUS_SYSTEM, &error);
-  if(dbus_error_is_set(&error)) {
-    fprintf(stderr, "DBUS ERROR: %s\n", error.message);
+  dbus_error_init(&data.error);
+  data.connection = dbus_bus_get(DBUS_BUS_SYSTEM, &data.error);
+  if(dbus_error_is_set(&data.error)) {
+    fprintf(stderr, "DBUS ERROR: %s\n", data.error.message);
   }
-  puts(dbus_bus_get_unique_name(connection));
+  puts(dbus_bus_get_unique_name(data.connection));
 
 
-  DBusMessage *msg = dbus_message_new_method_call("org.bluez",
-                                                  "/org/bluez/hci0",
-                                                  "org.freedesktop.DBus.Introspectable",
-                                                  "Introspect");
-  if (!msg) {
-    fprintf(stderr, "Failed to construct D-Bus message\n");
+  if(call_method(&data) != 0){
+    fprintf(stderr, "couldn't call method\n");
     return 1;
-  }
+  } 
 
-  DBusMessage *reply = dbus_connection_send_with_reply_and_block(connection,
-                                                                 msg,
-                                                                 10000,
-                                                                 &error);
-  if (dbus_error_is_set(&error)) {
-    fprintf(stderr, "D-Bus error: %s: %s\n",
-            error.name, error.message);
-    dbus_error_free(&error);
-    return 1;
-  }
-
-  int type = dbus_message_get_type(reply);
+  int type = dbus_message_get_type(data.reply);
 
   if (type == DBUS_MESSAGE_TYPE_ERROR) {
     printf("D-Bus error: %s\n",
-           dbus_message_get_error_name(reply));
+           dbus_message_get_error_name(data.reply));
   }
   else if (type == DBUS_MESSAGE_TYPE_METHOD_RETURN) {
-    char *data;
-    if (!dbus_message_get_args(reply, &error, DBUS_TYPE_STRING, &data, DBUS_TYPE_INVALID)) {
-      fprintf(stderr, "D-Bus error: %s: %s\n",error.name, error.message);
-      dbus_error_free(&error);
+    char *ret_data;
+    if (!dbus_message_get_args(data.reply, &data.error, DBUS_TYPE_STRING, &ret_data, DBUS_TYPE_INVALID)) {
+      fprintf(stderr, "D-Bus error: %s: %s\n",data.error.name, data.error.message);
+      dbus_error_free(&data.error);
       return 1;
     }
-    parse_discover_xml(data, devices);
+    parse_discover_xml(ret_data, devices);
   }
-  dbus_message_unref(reply);
+  dbus_message_unref(data.reply);
 
   for(uint8_t i = 0; devices[i].uuid != NULL; i++){
     printf("%s\n", devices[i].uuid);
   }
+
+
+  char help[100];
+  const char *interface = "org.bluez.Device1";
+  sprintf(help, "/org/bluez/hci0/%s", devices[1].uuid);
+
+  printf("path is: %s\n", help);
+
+  msg = dbus_message_new_method_call("org.bluez",
+                                     help,
+                                     "org.freedesktop.DBus.Properties",
+                                     "GetAll");
+  dbus_message_append_args(msg,
+                           DBUS_TYPE_STRING, &interface,
+                           DBUS_TYPE_INVALID);
+
+  reply = dbus_connection_send_with_reply_and_block(data.connection,
+                                                    msg,
+                                                    10000,
+                                                    &data.error);
+
+  if (dbus_error_is_set(&data.error)) {
+    fprintf(stderr, "D-Bus error: %s: %s\n",
+            data.error.name, data.error.message);
+    dbus_error_free(&data.error);
+    return 1;
+  }
+  traverse_getall(reply);
+
+  dbus_message_unref(reply);
 
   return 0;
 }
