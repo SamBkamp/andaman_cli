@@ -31,6 +31,7 @@ void start_discovery(dbus_data_t *data){
 
 int main(void){
   device *devices = malloc(sizeof(device)*10);
+  device *selected_device = NULL;
   dbus_data_t data;
   char **arguments = malloc(sizeof(char*) * 2);
   int type;
@@ -81,10 +82,11 @@ int main(void){
   dbus_message_unref(data.msg);
 
 
+
+  //print devices
   call_data.interface = "org.freedesktop.DBus.Properties";
   call_data.method = "GetAll";
 
-  //print devices
   for(uint8_t i = 0; devices[i].uuid != NULL; i++){
 
     //get properties from devices
@@ -103,8 +105,16 @@ int main(void){
     traverse_getall(data.reply, &devices[i]);
     dbus_message_unref(data.msg);
     dbus_message_unref(data.reply);
-    printf("%s\t%s\t%s\n", devices[i].uuid, devices[i].address, devices[i].name);
+    printf("[%d] %s\t%s\t%s\n", i, devices[i].uuid, devices[i].address, devices[i].name);
   }
 
+  char in_string[5];
+  uint8_t sel_dev_idx = 0;
+  printf("Select Device: ");
+  fgets(in_string, 5, stdin);
+  sscanf(in_string, "%hhu", &sel_dev_idx);
+  selected_device = &devices[sel_dev_idx];
+  printf("[%s] >", selected_device->name);
+  fgets(in_string, 5, stdin);
   return 0;
 }
