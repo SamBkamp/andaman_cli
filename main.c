@@ -28,6 +28,15 @@ void start_discovery(dbus_data_t *data){
 }
 
 
+void connect_to_dbus(dbus_data_t *data){
+  dbus_error_init(&data->error);
+  data->connection = dbus_bus_get(DBUS_BUS_SYSTEM, &data->error);
+  if(dbus_error_is_set(&data->error)) {
+    fprintf(stderr, "DBUS ERROR: %s\n", data->error.message);
+  }
+  puts(dbus_bus_get_unique_name(data->connection));
+}
+
 
 int main(void){
   device *devices = malloc(sizeof(device)*10);
@@ -42,19 +51,10 @@ int main(void){
     .method = "Introspect",
     .arguments = arguments
   };
-
-
   arguments[0] = NULL;
   data.connection = NULL;
 
-  //connect to DBUS
-  dbus_error_init(&data.error);
-  data.connection = dbus_bus_get(DBUS_BUS_SYSTEM, &data.error);
-  if(dbus_error_is_set(&data.error)) {
-    fprintf(stderr, "DBUS ERROR: %s\n", data.error.message);
-  }
-  puts(dbus_bus_get_unique_name(data.connection));
-
+  connect_to_dbus(&data);
 
   //call introspection method to see discovered devices
   if(call_method(&data, &call_data) != 0){
