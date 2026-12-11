@@ -76,56 +76,58 @@ int discover_devices(dbus_data_t *data, device* devices){
   return 0;
 }
 
-int main(void){
-  device *devices = malloc(sizeof(device)*10);
-  device *selected_device = NULL;
-  dbus_data_t data;
+int device_selection(dbus_data_t *data, device *devices, device **selected_device){
+  char in_string[5];
+  uint8_t sel_dev_idx = 0;
+  char help[1024];
   char **arguments = malloc(sizeof(char*) * 2);
   method_call_data_t call_data = {
     .bus_name = "org.bluez",
-    .path = "/org/bluez/hci0",
-    .interface = "org.freedesktop.DBus.Introspectable",
-    .method = "Introspect",
+    .path = help,
+    .interface = "org.freedesktop.DBus.Properties",
+    .method = "GetAll",
     .arguments = arguments
   };
-  arguments[0] = NULL;
-  data.connection = NULL;
-
-  connect_to_dbus(&data);
-  if(discover_devices(&data, devices) > 0) return 1;
-
   //print devices
-  call_data.interface = "org.freedesktop.DBus.Properties";
-  call_data.method = "GetAll";
-
   for(uint8_t i = 0; devices[i].uuid != NULL; i++){
 
     //get properties from devices
-    char help[1024];
     snprintf(help, 1023, "/org/bluez/hci0/%s", devices[i].uuid);
-    call_data.path = help;
     call_data.arguments[0] = "org.bluez.Device1";
     call_data.arguments[1] = NULL;
 
-    if(call_method(&data, &call_data) != 0){
+    if(call_method(data, &call_data) != 0){
       fprintf(stderr, "couldn't call method\n");
       return 1;
     }
 
     //parse response
-    traverse_getall(data.reply, &devices[i]);
-    dbus_message_unref(data.msg);
-    dbus_message_unref(data.reply);
+    traverse_getall(data->reply, &devices[i]);
+    dbus_message_unref(data->msg);
+    dbus_message_unref(data->reply);
     printf("[%d] %s\t%s\t%s\n", i, devices[i].uuid, devices[i].address, devices[i].name);
   }
 
-  char in_string[5];
-  uint8_t sel_dev_idx = 0;
   printf("Select Device: ");
   fgets(in_string, 5, stdin);
   sscanf(in_string, "%hhu", &sel_dev_idx);
-  selected_device = &devices[sel_dev_idx];
-  printf("[%s] >", selected_device->name);
-  fgets(in_string, 5, stdin);
+  *selected_device = &devices[sel_dev_idx];
+  return 0;
+}
+
+int main(void){
+  device *devices = malloc(sizeof(device)*10);
+  device *selected_device = NULL;
+  dbus_data_t data;
+  char **arguments = malloc(sizeof(char*) * 2);
+  arguments[0] = NULL;
+  data.connection = NULL;
+
+  connect_to_dbus(&data);
+  if(discover_devices(&data, devices) > 0) return 1;
+  if(device_selection(&data, devices, &selected_device) > 0) return 1;
+
+  printf("[%s]> ", selected_device->name);
+   
   return 0;
 }
