@@ -28,13 +28,15 @@ void start_discovery(dbus_data_t *data){
 }
 
 
-void connect_to_dbus(dbus_data_t *data){
+int connect_to_dbus(dbus_data_t *data){
   dbus_error_init(&data->error);
   data->connection = dbus_bus_get(DBUS_BUS_SYSTEM, &data->error);
   if(dbus_error_is_set(&data->error)) {
     fprintf(stderr, "DBUS ERROR: %s\n", data->error.message);
+    return 1;
   }
   puts(dbus_bus_get_unique_name(data->connection));
+  return 0;
 }
 
 
@@ -119,11 +121,9 @@ int main(void){
   device *devices = malloc(sizeof(device)*10);
   device *selected_device = NULL;
   dbus_data_t data;
-  char **arguments = malloc(sizeof(char*) * 2);
-  arguments[0] = NULL;
   data.connection = NULL;
 
-  connect_to_dbus(&data);
+  if(connect_to_dbus(&data) > 0) return 1;
   if(discover_devices(&data, devices) > 0) return 1;
   if(device_selection(&data, devices, &selected_device) > 0) return 1;
 
