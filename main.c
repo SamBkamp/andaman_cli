@@ -38,12 +38,49 @@ void connect_to_dbus(dbus_data_t *data){
 }
 
 
+int discover_devices(dbus_data_t *data, device* devices){
+  char *ret_data;
+  int type;
+  char *arguments[] = {NULL, NULL};
+  method_call_data_t call_data = {
+    .bus_name = "org.bluez",
+    .path = "/org/bluez/hci0",
+    .interface = "org.freedesktop.DBus.Introspectable",
+    .method = "Introspect",
+    .arguments = arguments
+  };
+  //call introspection method to see discovered devices
+  if(call_method(data, &call_data) != 0){
+    fprintf(stderr, "couldn't call method\n");
+    return 1;
+  }
+
+  //extract actual response
+  type = dbus_message_get_type(data->reply);
+  if (type == DBUS_MESSAGE_TYPE_ERROR) {
+    printf("D-Bus error: %s\n",
+           dbus_message_get_error_name(data->reply));
+    return 1;
+  }
+  if (!dbus_message_get_args(data->reply, &data->error,
+                             DBUS_TYPE_STRING, &ret_data, DBUS_TYPE_INVALID)) {
+    fprintf(stderr, "D-Bus error: %s: %s\n",data->error.name, data->error.message);
+    dbus_error_free(&data->error);
+    return 1;
+  }
+  //parse the chaos
+  parse_discover_xml(ret_data, devices);
+  dbus_message_unref(data->reply);
+  dbus_message_unref(data->msg);
+
+  return 0;
+}
+
 int main(void){
   device *devices = malloc(sizeof(device)*10);
   device *selected_device = NULL;
   dbus_data_t data;
   char **arguments = malloc(sizeof(char*) * 2);
-  int type;
   method_call_data_t call_data = {
     .bus_name = "org.bluez",
     .path = "/org/bluez/hci0",
@@ -55,33 +92,7 @@ int main(void){
   data.connection = NULL;
 
   connect_to_dbus(&data);
-
-  //call introspection method to see discovered devices
-  if(call_method(&data, &call_data) != 0){
-    fprintf(stderr, "couldn't call method\n");
-    return 1;
-  }
-
-  //extract actual response
-  type = dbus_message_get_type(data.reply);
-  if (type == DBUS_MESSAGE_TYPE_ERROR) {
-    printf("D-Bus error: %s\n",
-           dbus_message_get_error_name(data.reply));
-    return 1;
-  }
-  char *ret_data;
-  if (!dbus_message_get_args(data.reply, &data.error,
-                             DBUS_TYPE_STRING, &ret_data, DBUS_TYPE_INVALID)) {
-    fprintf(stderr, "D-Bus error: %s: %s\n",data.error.name, data.error.message);
-    dbus_error_free(&data.error);
-    return 1;
-  }
-  //parse the chaos
-  parse_discover_xml(ret_data, devices);
-  dbus_message_unref(data.reply);
-  dbus_message_unref(data.msg);
-
-
+  if(discover_devices(&data, devices) > 0) return 1;
 
   //print devices
   call_data.interface = "org.freedesktop.DBus.Properties";
